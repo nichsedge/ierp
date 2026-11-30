@@ -369,7 +369,7 @@ func runAll(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 			formatIDR(snap.Totals.NetWorthIDR), snap.Totals.NetWorthUSD,
 			formatIDR(snap.Totals.InvestmentsIDR), snap.Totals.InvestmentsUSD,
 			formatIDR(snap.Totals.BankCashIDR), snap.Totals.BankCashUSD,
-			len(snap.Holdings),
+			snap.Metadata.TotalItems,
 		)
 		if err := notify.SendTelegram(tgToken, tgChatID, msg); err != nil {
 			fmt.Fprintf(stderr, "⚠️ Telegram notification failed: %v\n", err)

@@ -233,18 +233,7 @@ func Standardize(data *RawKseiData) []models.Holding {
 		category := "Equity Fund"
 		for _, term := range []string{"Bond", "Fixed Income", "SBN", "Obligasi"} {
 			if strings.Contains(entry.Efek, term) {
-				isGov := false
-				for _, gov := range []string{"SBN", "Sovereign", "Government", "SST", "INDON", "INDOGB"} {
-					if strings.Contains(entry.Efek, gov) {
-						isGov = true
-						break
-					}
-				}
-				if isGov {
-					category = "SBN"
-				} else {
-					category = "Corporate Bond"
-				}
+				category = "Bond Fund"
 				break
 			}
 		}

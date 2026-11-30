@@ -17,7 +17,7 @@ var GoldAssets = map[string]bool{
 
 var ValidCategories = map[string]bool{
 	"Bank Account": true, "Digital Bank": true, "Stablecoin": true, "Money Market Fund": true,
-	"SBN": true, "Corporate Bond": true, "P2P Lending": true,
+	"SBN": true, "Corporate Bond": true, "Bond Fund": true, "P2P Lending": true,
 	"US Stocks": true, "Indo Stocks": true, "Equity Fund": true,
 	"Spot": true, "Staked": true, "Yield / LP": true,
 	"Gold": true, "Silver": true, "Liabilities": true, "Other": true,
@@ -140,6 +140,7 @@ func GetAssetClass(category string) string {
 		"Money Market Fund": "Cash & Equivalents",
 		"SBN":               "Fixed Income",
 		"Corporate Bond":    "Fixed Income",
+		"Bond Fund":         "Fixed Income",
 		"P2P Lending":       "Fixed Income",
 		"US Stocks":         "Equities",
 		"Indo Stocks":       "Equities",

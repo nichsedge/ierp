@@ -369,15 +369,14 @@ func GenerateAIState(snap *models.Snapshot, dbConn *sql.DB) (*AIState, error) {
 	}{
 		"ST010T4":          {0.0640, "2027-05-10", "Sukuk Tabungan 4-Yr"},
 		"ST012T4":          {0.0655, "2028-05-10", "Sukuk Tabungan 4-Yr"},
-		"ST013T2":          {0.0640, "2026-11-10", "Sukuk Tabungan 2-Yr"},
-		"ST014T2":          {0.0640, "2027-05-10", "Sukuk Tabungan 2-Yr"},
-		"DX002ETCD0BN0101": {0.0625, "2026-12-15", "Corporate Bond / Sukuk"},
+		"ST013T2": {0.0640, "2026-11-10", "Sukuk Tabungan 2-Yr"},
+		"ST014T2": {0.0640, "2027-05-10", "Sukuk Tabungan 2-Yr"},
 	}
 
 	for _, h := range snap.AllHoldings {
 		cat := h.Category
 		assetUpper := strings.ToUpper(h.Asset)
-		if cat == "SBN" || cat == "Corporate Bond" || strings.Contains(cat, "Bond") || strings.Contains(assetUpper, "SUKUK") {
+		if cat == "SBN" || cat == "Corporate Bond" || (cat != "Bond Fund" && strings.Contains(assetUpper, "SUKUK")) {
 			val := 0.0
 			if h.ValueIDR != nil {
 				val = *h.ValueIDR
@@ -494,8 +493,11 @@ func GenerateAIState(snap *models.Snapshot, dbConn *sql.DB) (*AIState, error) {
 				if oldest.netWorthIDR > 0 {
 					deltaPct = math.Round((deltaNW/oldest.netWorthIDR*100.0)*100) / 100
 				}
-				deltaInv := current.invIDR - oldest.invIDR
-				deltaCash := current.cashIDR - oldest.cashIDR
+				var deltaInv, deltaCash float64
+				if oldest.invIDR > 0 || oldest.cashIDR > 0 {
+					deltaInv = current.invIDR - oldest.invIDR
+					deltaCash = current.cashIDR - oldest.cashIDR
+				}
 
 				attribution = AttributionAnalysis{
 					HasHistory:             true,
@@ -648,13 +650,20 @@ func GenerateAIState(snap *models.Snapshot, dbConn *sql.DB) (*AIState, error) {
 		first := maturityHorizon[0]
 		if first.MonthsLeft <= 3.0 {
 			halfPrinc := math.Round(first.PrincipalReturnIDR / 2.0)
+			couponRate := 0.064
+			for _, s := range sukukItems {
+				if s.Asset == first.Asset && s.AnnualCouponPct > 0 {
+					couponRate = s.AnnualCouponPct / 100.0
+					break
+				}
+			}
 			sbnPlaybook = SBNReinvestmentPlaybook{
 				HasUpcomingMaturity: true,
 				MaturingAsset:       first.Asset,
 				MaturityDate:        first.MaturityDate,
 				DaysLeft:            int(first.MonthsLeft * 30.44),
 				PrincipalIDR:        first.PrincipalReturnIDR,
-				LostMonthlyIDR:      math.Round((first.PrincipalReturnIDR * 0.064 * 0.90) / 12.0),
+				LostMonthlyIDR:      math.Round((first.PrincipalReturnIDR * couponRate * 0.90) / 12.0),
 				ActionPlan: []string{
 					fmt.Sprintf("Pre-commit Rollover: On %s, allocate Rp %s into next sovereign Sukuk/SBN (e.g. ST/SR) to lock in ~6.4%%+ yield.", first.MaturityDate, formatNumber(halfPrinc)),
 					fmt.Sprintf("Equities Rebalance: Deploy remaining Rp %s into SRI-KEHATI / BBCA to automatically eliminate equity drift in 1 transaction.", formatNumber(halfPrinc)),
