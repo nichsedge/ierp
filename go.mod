@@ -3,10 +3,8 @@ module github.com/nichsedge/ierp
 go 1.26.0
 
 require (
-	filippo.io/edwards25519 v1.2.0
 	github.com/chickenzord/goksei v0.12.0
 	github.com/joho/godotenv v1.5.1
-	github.com/mr-tron/base58 v1.3.1
 	github.com/tursodatabase/libsql-client-go v0.0.0-20260528064733-9d5d30a29a60
 	modernc.org/sqlite v1.64.0
 )

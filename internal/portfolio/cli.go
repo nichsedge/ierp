@@ -260,14 +260,13 @@ func runAll(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 		allHoldings = append(allHoldings, loadCachedHoldings(rawBinPath, date, dataDir, "binance", binance.Standardize)...)
 	}
 
-	// 4. Fetch Alchemy (Solana + EVM)
-	fmt.Print("⏳ [4/5] Fetching Alchemy (Solana + EVM)... ")
-	solAddr := os.Getenv("SOL_ADDRESS")
+	// 4. Fetch Alchemy (EVM)
+	fmt.Print("⏳ [4/5] Fetching Alchemy (EVM)... ")
 	ethAddr := os.Getenv("ETH_ADDRESS")
 	alchKey := os.Getenv("ALCHEMY_API_KEY")
 	rawAlchPath := filepath.Join(dataDir, fmt.Sprintf("%s_curated_alchemy.json", date))
-	if (solAddr != "" || ethAddr != "") && alchKey != "" {
-		rawAlch, alchHoldings, err := alchemy.Fetch(alchKey, solAddr, ethAddr)
+	if ethAddr != "" && alchKey != "" {
+		rawAlch, alchHoldings, err := alchemy.Fetch(alchKey, ethAddr)
 		if err == nil {
 			_ = alchemy.SaveCurated(rawAlch, rawAlchPath)
 			allHoldings = append(allHoldings, alchHoldings...)
@@ -583,10 +582,9 @@ func runFetch(args []string, stdout io.Writer) error {
 		}
 		fmt.Fprintf(stdout, "✓ Saved %d balances to %s\n", len(holdings), target)
 	case "alchemy":
-		solAddr := os.Getenv("SOL_ADDRESS")
 		ethAddr := os.Getenv("ETH_ADDRESS")
 		alchKey := os.Getenv("ALCHEMY_API_KEY")
-		raw, holdings, err := alchemy.Fetch(alchKey, solAddr, ethAddr)
+		raw, holdings, err := alchemy.Fetch(alchKey, ethAddr)
 		if err != nil {
 			return err
 		}

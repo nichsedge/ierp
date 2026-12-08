@@ -39,4 +39,4 @@ else
 fi
 
 echo "Done! Set secrets/env vars on the Cloud Run Job via:"
-echo "  gcloud run jobs update ${JOB_NAME} --region ${REGION} --set-env-vars=ALCHEMY_API_KEY=...,SOL_ADDRESS=...,ETH_ADDRESS=...,R2_ACCOUNT_ID=...,R2_ACCESS_KEY_ID=...,R2_SECRET_ACCESS_KEY=...,R2_BUCKET_NAME=...,TELEGRAM_BOT_TOKEN=...,TELEGRAM_CHAT_ID=..."
+echo "  gcloud run jobs update ${JOB_NAME} --region ${REGION} --set-env-vars=ALCHEMY_API_KEY=...,ETH_ADDRESS=...,R2_ACCOUNT_ID=...,R2_ACCESS_KEY_ID=...,R2_SECRET_ACCESS_KEY=...,R2_BUCKET_NAME=...,TELEGRAM_BOT_TOKEN=...,TELEGRAM_CHAT_ID=..."

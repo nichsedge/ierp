@@ -2,9 +2,6 @@ package alchemy
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -15,14 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"filippo.io/edwards25519"
-	"github.com/mr-tron/base58/base58"
 	"github.com/nichsedge/ierp/internal/portfolio/pkg/models"
-)
-
-const (
-	GrassTokenMint = "Grass7B4RdKfBCjTKgSqnXkqjwiGvQyFbuSCUJr3XXjs"
-	GrassProgramID = "EyxPPowqBRTpZpiDb2ixUR6XUU1VJwTCNgJdK8eyc6kc"
 )
 
 // EVMNetworks lists the EVM chains queried via Alchemy Data API.
@@ -126,112 +116,17 @@ func fetchDexScreenerPrices(tokenAddresses []string) map[string]float64 {
 	return prices
 }
 
-// deriveGrassStakePDA derives the Solana Program Derived Address for Grass UserStakeInfo.
-func deriveGrassStakePDA(userWallet string) (string, error) {
-	userPK, err := base58.Decode(userWallet)
-	if err != nil {
-		return "", fmt.Errorf("invalid user wallet base58: %w", err)
-	}
-	programID, err := base58.Decode(GrassProgramID)
-	if err != nil {
-		return "", fmt.Errorf("invalid program id base58: %w", err)
+// Fetch queries the Alchemy API for EVM holdings and enriches missing prices with DexScreener.
+func Fetch(apiKey, ethAddress string) (*CuratedAlchemyData, []models.Holding, error) {
+	if apiKey == "" || ethAddress == "" {
+		return nil, nil, fmt.Errorf("Alchemy API key or ETH_ADDRESS not provided")
 	}
 
-	for bump := 255; bump >= 0; bump-- {
-		var buf []byte
-		buf = append(buf, userPK...)
-		buf = append(buf, []byte("userStakeInfo")...)
-		buf = append(buf, byte(bump))
-		buf = append(buf, programID...)
-		buf = append(buf, []byte("ProgramDerivedAddress")...)
-
-		h := sha256.Sum256(buf)
-		if _, err := new(edwards25519.Point).SetBytes(h[:]); err != nil {
-			return base58.Encode(h[:]), nil
-		}
-	}
-	return "", fmt.Errorf("failed to derive valid PDA for Grass staking")
-}
-
-// fetchGrassStaked fetches the on-chain staked GRASS amount from the Grass Staking Program.
-func fetchGrassStaked(apiKey, walletAddress string) (float64, error) {
-	pda, err := deriveGrassStakePDA(walletAddress)
-	if err != nil {
-		return 0, err
-	}
-
-	rpcURL := fmt.Sprintf("https://solana-mainnet.g.alchemy.com/v2/%s", apiKey)
-	payload := map[string]interface{}{
-		"jsonrpc": "2.0",
-		"id":      1,
-		"method":  "getAccountInfo",
-		"params": []interface{}{
-			pda,
-			map[string]string{"encoding": "base64"},
-		},
-	}
-
-	bodyBytes, _ := json.Marshal(payload)
-	client := &http.Client{Timeout: 10 * time.Second}
-	resp, err := client.Post(rpcURL, "application/json", bytes.NewBuffer(bodyBytes))
-	if err != nil {
-		return 0, err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return 0, fmt.Errorf("rpc status %d", resp.StatusCode)
-	}
-
-	var rpcResp struct {
-		Result struct {
-			Value *struct {
-				Data []string `json:"data"`
-			} `json:"value"`
-		} `json:"result"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&rpcResp); err != nil {
-		return 0, err
-	}
-
-	if rpcResp.Result.Value == nil || len(rpcResp.Result.Value.Data) == 0 {
-		return 0, nil
-	}
-
-	rawB64 := rpcResp.Result.Value.Data[0]
-	rawBytes, err := base64.StdEncoding.DecodeString(rawB64)
-	if err != nil {
-		return 0, err
-	}
-
-	// UserStakeInfo struct size is 2584 bytes; amount_staked (uint64) is at offset 2568..2576
-	if len(rawBytes) < 2576 {
-		return 0, nil
-	}
-
-	stakedUnits := binary.LittleEndian.Uint64(rawBytes[2568:2576])
-	qty := float64(stakedUnits) / 1e9
-	return qty, nil
-}
-
-// Fetch queries the Alchemy API for Solana and EVM holdings and enriches with DexScreener & DeFi staking.
-func Fetch(apiKey, solAddress, ethAddress string) (*CuratedAlchemyData, []models.Holding, error) {
-	if apiKey == "" || (solAddress == "" && ethAddress == "") {
-		return nil, nil, fmt.Errorf("Alchemy API key or wallet address not provided")
-	}
-
-	var addresses []map[string]interface{}
-	if solAddress != "" {
-		addresses = append(addresses, map[string]interface{}{
-			"address":  solAddress,
-			"networks": []string{"solana-mainnet"},
-		})
-	}
-	if ethAddress != "" {
-		addresses = append(addresses, map[string]interface{}{
+	addresses := []map[string]interface{}{
+		{
 			"address":  ethAddress,
 			"networks": EVMNetworks,
-		})
+		},
 	}
 
 	url := fmt.Sprintf("https://api.g.alchemy.com/data/v1/%s/assets/tokens/by-address", apiKey)
@@ -335,15 +230,12 @@ func Fetch(apiKey, solAddress, ethAddress string) (*CuratedAlchemyData, []models
 		})
 	}
 
-	// Enrich missing token prices via DexScreener (e.g. JLP, GRASS)
+	// Enrich missing token prices via DexScreener
 	var needPriceAddrs []string
 	for _, a := range curated.Assets {
 		if a.PriceUSD == 0 && a.TokenAddress != "" && a.TokenAddress != "null" {
 			needPriceAddrs = append(needPriceAddrs, a.TokenAddress)
 		}
-	}
-	if solAddress != "" {
-		needPriceAddrs = append(needPriceAddrs, GrassTokenMint)
 	}
 
 	dexPrices := fetchDexScreenerPrices(needPriceAddrs)
@@ -359,37 +251,6 @@ func Fetch(apiKey, solAddress, ethAddress string) (*CuratedAlchemyData, []models
 			}
 		}
 		curated.TotalUSD += a.ValueUSD
-	}
-
-	// Fetch Grass DeFi Staked position on Solana
-	if solAddress != "" {
-		stakedGrassQty, err := fetchGrassStaked(apiKey, solAddress)
-		if err == nil && stakedGrassQty > 0 {
-			grassPrice := dexPrices[GrassTokenMint]
-			if grassPrice == 0 {
-				for _, a := range curated.Assets {
-					if a.Symbol == "GRASS" && a.PriceUSD > 0 {
-						grassPrice = a.PriceUSD
-						break
-					}
-				}
-			}
-			grassValUSD := stakedGrassQty * grassPrice
-			curated.TotalUSD += grassValUSD
-			curated.Assets = append(curated.Assets, AssetEntry{
-				Address:      solAddress,
-				Network:      "solana-mainnet",
-				TokenAddress: GrassTokenMint,
-				Symbol:       "GRASS",
-				Name:         "Grass (Staked)",
-				Quantity:     stakedGrassQty,
-				Decimals:     9,
-				PriceUSD:     grassPrice,
-				ValueUSD:     grassValUSD,
-				Category:     "Staked",
-				IsStaked:     true,
-			})
-		}
 	}
 
 	holdings := Standardize(curated)
